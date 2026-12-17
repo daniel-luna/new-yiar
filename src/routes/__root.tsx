@@ -9,13 +9,12 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { AppHeader } from "@/components/app-header";
 import { TimeZoneDialog } from "@/components/timezone-dialog";
 import { TimeZoneProvider } from "@/components/timezone-provider";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   const { t, locale, cityName, countryName } = useLanguage();
@@ -39,9 +38,6 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const { t, locale, cityName, countryName } = useLanguage();
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   return (
     <div className="flex min-h-[calc(100svh-76px)] items-center justify-center bg-background px-4">

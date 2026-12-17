@@ -11,11 +11,17 @@ import {
   formatLocalTime,
   formatShortCountdown,
   formatUtcOffset,
+  getCitySweepArrival,
+  getCitySweepInstant,
+  getCitySweepTimeline,
   getCityTimeline,
   getNewYearInstant,
   getPreviewBounds,
+  getSweepLongitude,
   getTargetYear,
+  type CityTiming,
 } from "@/lib/new-year";
+import { resolveCityUsage } from "@/lib/usage";
 
 const WorldMap = lazy(() => import("@/components/world-map"));
 
@@ -52,7 +58,7 @@ function MapFallback() {
 }
 
 function MapPage() {
-  const { t, locale, cityName, countryName } = useLanguage();
+  const { t, language, locale, cityName, countryName } = useLanguage();
   const { timeZone, openTimeZoneDialog } = useTimeZone();
   const now = useNow();
   const targetYear = now === null ? null : getTargetYear(now, timeZone);
@@ -66,10 +72,25 @@ function MapPage() {
     () => (targetYear === null || displayTime === null ? [] : getCityTimeline(CITIES, targetYear, displayTime)),
     [targetYear, displayTime],
   );
-  const arrived = timeline.filter((city) => city.hasArrived);
-  const upcoming = timeline.filter((city) => !city.hasArrived);
+  const lineActive =
+    targetYear !== null && displayTime !== null && getSweepLongitude(targetYear, displayTime) !== null;
+  const sweepTimeline = useMemo(
+    () => (targetYear === null ? [] : getCitySweepTimeline(timeline, targetYear)),
+    [timeline, targetYear],
+  );
+  const orderedTimeline = lineActive ? sweepTimeline : timeline;
+  const hasArrivedByMode = (city: CityTiming) =>
+    lineActive && targetYear !== null && displayTime !== null
+      ? getCitySweepArrival(city.coordinates[1], targetYear, displayTime) ?? city.hasArrived
+      : city.hasArrived;
+  const arrivalInstantByMode = (city: CityTiming) =>
+    lineActive && targetYear !== null ? getCitySweepInstant(city.coordinates[1], targetYear) : city.newYearAt;
+  const arrived = orderedTimeline.filter((city) => hasArrivedByMode(city));
+  const upcoming = orderedTimeline.filter((city) => !hasArrivedByMode(city));
   const nextCity = upcoming[0] ?? null;
+  const nextCityAt = nextCity === null ? null : arrivalInstantByMode(nextCity);
   const selectedCity = timeline.find((city) => city.id === selectedCityId) ?? null;
+  const selectedUsage = selectedCity ? resolveCityUsage(selectedCity, language) : null;
   const visibleCities = upcoming.length > 0 ? upcoming.slice(0, 5) : arrived.slice(-5).reverse();
   const progress = timeline.length ? (arrived.length / timeline.length) * 100 : 0;
   const yourNewYear = targetYear === null ? null : getNewYearInstant(targetYear, timeZone);
@@ -82,7 +103,7 @@ function MapPage() {
     }
     const timeout = window.setTimeout(() => {
       setPreviewTime((current) => Math.min(bounds.end, current + 300_000));
-    }, 120);
+    }, 2000);
     return () => window.clearTimeout(timeout);
   }, [mode, playing, previewTime, bounds.end]);
 
@@ -147,7 +168,7 @@ function MapPage() {
                 </div>
                 <ArrowRight className="size-4 text-accent transition-transform group-hover:translate-x-1" />
               </button>
-              <p className="mt-4 font-mono text-sm text-accent">{t("En {time}", { time: formatShortCountdown(nextCity.newYearAt - displayTime) })}</p>
+              <p className="mt-4 font-mono text-sm text-accent">{t("En {time}", { time: formatShortCountdown((nextCityAt ?? displayTime) - displayTime) })}</p>
             </>
           ) : (
             <p className="mt-3 text-lg font-bold text-foreground">{t("El mundo ya está celebrando.")}</p>
@@ -172,26 +193,30 @@ function MapPage() {
             <Clock3 className="size-4 text-muted-foreground" />
           </div>
           <div className="space-y-2">
-            {visibleCities.map((city) => (
-              <button
-                type="button"
-                key={city.id}
-                onClick={() => setSelectedCityId(city.id)}
-                className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors ${selectedCityId === city.id ? "border-accent/60 bg-accent/10" : "border-transparent bg-card/35 hover:bg-card/65"}`}
-              >
-                <span className={`size-2 shrink-0 rounded-full ${city.hasArrived ? "bg-accent" : "bg-muted-foreground/50"}`} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-foreground">{cityName(city)}</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{countryName(city.countryCode, city.country)}</span>
-                </span>
-                <span className="text-right font-mono text-[10px] text-muted-foreground">
-                  {displayTime === null ? "" : formatUtcOffset(displayTime, city.timeZone)}
-                  <span className="mt-1 block text-accent">
-                    {displayTime !== null && (city.hasArrived ? "00:00" : formatShortCountdown(city.newYearAt - displayTime))}
+            {visibleCities.map((city) => {
+              const cityArrived = hasArrivedByMode(city);
+              const cityArrivalAt = arrivalInstantByMode(city);
+              return (
+                <button
+                  type="button"
+                  key={city.id}
+                  onClick={() => setSelectedCityId(city.id)}
+                  className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors ${selectedCityId === city.id ? "border-accent/60 bg-accent/10" : "border-transparent bg-card/35 hover:bg-card/65"}`}
+                >
+                  <span className={`size-2 shrink-0 rounded-full ${cityArrived ? "bg-accent" : "bg-muted-foreground/50"}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-foreground">{cityName(city)}</span>
+                    <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{countryName(city.countryCode, city.country)}</span>
                   </span>
-                </span>
-              </button>
-            ))}
+                  <span className="text-right font-mono text-[10px] text-muted-foreground">
+                    {displayTime === null ? "" : formatUtcOffset(displayTime, city.timeZone)}
+                    <span className="mt-1 block text-accent">
+                      {displayTime !== null && (cityArrived ? "00:00" : formatShortCountdown(cityArrivalAt - displayTime))}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
         <p className="mt-6 text-center text-[11px] text-muted-foreground">{t("Selecciona una ciudad para acercarte en el mapa.")}</p>
@@ -267,6 +292,23 @@ function MapPage() {
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-accent">{selectedCity.hasArrived ? t("Bienvenido, {year}", { year: targetYear }) : t("Cuenta atrás local")}</p>
             <h2 className="mt-2 pr-6 text-2xl font-bold text-foreground">{cityName(selectedCity)}</h2>
             <p className="mt-1 text-xs text-muted-foreground">{countryName(selectedCity.countryCode, selectedCity.country)} · {selectedCity.timeZone.replaceAll("_", " ")}</p>
+            {selectedUsage && (
+              <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+                <span aria-hidden="true">{selectedUsage.emoji}</span>
+                {selectedUsage.url ? (
+                  <a
+                    href={selectedUsage.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline decoration-border underline-offset-2 transition-colors hover:text-accent"
+                  >
+                    {selectedUsage.text}
+                  </a>
+                ) : (
+                  <span>{selectedUsage.text}</span>
+                )}
+              </p>
+            )}
             <div className="mt-4 flex items-end justify-between border-t border-border/60 pt-4">
               <span className="font-mono text-2xl tabular-nums text-foreground">{formatLocalTime(displayTime, selectedCity.timeZone, locale)}</span>
               <span className="pb-1 text-right text-xs font-semibold text-accent">

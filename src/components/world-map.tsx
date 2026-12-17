@@ -7,7 +7,13 @@ import { useEffect, useRef } from "react";
 import type { FeatureCollection, Geometry } from "geojson";
 
 import worldCountries from "@/data/world-countries.json";
-import { getCountryProgress, getSweepLongitude, type CityTiming } from "@/lib/new-year";
+import {
+  getCitySweepArrival,
+  getCountryProgress,
+  getSweepCityLongitude,
+  getSweepLongitude,
+  type CityTiming,
+} from "@/lib/new-year";
 
 maplibregl.setWorkerUrl(maplibreWorker);
 
@@ -142,20 +148,35 @@ export default function WorldMap(props: WorldMapProps) {
     const discovered = cssColor("--map-discovered");
     const border = cssColor("--map-border");
     const background = cssColor("--background");
-    const recent = cities.filter((city) => city.hasArrived).at(-1);
+    const sweep = getSweepLongitude(targetYear, now);
+    let recentCityId: string | undefined;
+    if (sweep === null) {
+      recentCityId = cities.filter((city) => city.hasArrived).at(-1)?.id;
+    } else {
+      let recentLongitude = Number.POSITIVE_INFINITY;
+      for (const city of cities) {
+        if (getCitySweepArrival(city.coordinates[1], targetYear, now) !== true) continue;
+        const longitude = getSweepCityLongitude(city.coordinates[1], targetYear);
+        if (longitude < recentLongitude) {
+          recentLongitude = longitude;
+          recentCityId = city.id;
+        }
+      }
+    }
     for (const city of cities) {
       const marker = markersRef.current.get(city.id);
       if (!marker) continue;
-      marker.setRadius(city.id === selectedCityId ? 7 : city.hasArrived ? 4.2 : 2.2);
+      const arrived = getCitySweepArrival(city.coordinates[1], targetYear, now) ?? city.hasArrived;
+      marker.setRadius(city.id === selectedCityId ? 7 : arrived ? 4.2 : 2.2);
       marker.setStyle({
-        color: city.hasArrived ? background : border,
-        weight: city.hasArrived ? 1 : 0.5,
-        fillColor: city.hasArrived ? discovered : border,
-        fillOpacity: city.hasArrived ? 1 : 0.55,
+        color: arrived ? background : border,
+        weight: arrived ? 1 : 0.5,
+        fillColor: arrived ? discovered : border,
+        fillOpacity: arrived ? 1 : 0.55,
       });
-      marker.getElement()?.classList.toggle("city-pulse", city.id === recent?.id);
+      marker.getElement()?.classList.toggle("city-pulse", city.id === recentCityId);
     }
-  }, [cities, selectedCityId]);
+  }, [cities, selectedCityId, now, targetYear]);
 
   useEffect(() => {
     const map = mapRef.current;

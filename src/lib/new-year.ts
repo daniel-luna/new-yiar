@@ -1,3 +1,11 @@
+export type UsageLanguage = "ES" | "EN";
+
+export interface Usage {
+  emoji: string;
+  text: Array<Partial<Record<UsageLanguage, string>>>;
+  url: Array<Partial<Record<UsageLanguage, string>>>;
+}
+
 export interface City {
   id: string;
   name: string;
@@ -7,6 +15,7 @@ export interface City {
   coordinates: [number, number];
   isCapital: boolean;
   population: number;
+  usage?: Usage;
 }
 
 export interface CityTiming extends City {
@@ -169,4 +178,41 @@ export function getSweepLongitude(targetYear: number, now: number) {
   if (now < bounds.start || now > bounds.end) return null;
   // Keep longitude unwrapped across the date line so the sweep never jumps back.
   return ((Date.UTC(targetYear, 0, 1) - now) / 3_600_000) * 15;
+}
+
+/** Wraps a city longitude into the sweep's unwrapped range so crossings happen once per city. */
+export function getSweepCityLongitude(longitude: number, targetYear: number) {
+  const bounds = getPreviewBounds(targetYear);
+  const start = getSweepLongitude(targetYear, bounds.start) ?? 225;
+  let unwrapped = longitude;
+  while (unwrapped <= start - 360) unwrapped += 360;
+  while (unwrapped > start) unwrapped -= 360;
+  return unwrapped;
+}
+
+/** Marker arrival by actual sweep-line position; null when the line is not active. */
+export function getCitySweepArrival(longitude: number, targetYear: number, now: number) {
+  const sweep = getSweepLongitude(targetYear, now);
+  if (sweep === null) return null;
+  return sweep <= getSweepCityLongitude(longitude, targetYear);
+}
+
+/** UTC instant at which the sweep line crosses the city longitude. */
+export function getCitySweepInstant(longitude: number, targetYear: number) {
+  return Date.UTC(targetYear, 0, 1) - getSweepCityLongitude(longitude, targetYear) * 240_000;
+}
+
+export interface CitySweepTiming extends CityTiming {
+  sweepLongitude: number;
+  sweepAt: number;
+}
+
+/** Cities in the exact order the sweep line crosses them, westwards. */
+export function getCitySweepTimeline(cities: CityTiming[], targetYear: number): CitySweepTiming[] {
+  return cities
+    .map((city) => {
+      const sweepLongitude = getSweepCityLongitude(city.coordinates[1], targetYear);
+      return { ...city, sweepLongitude, sweepAt: getCitySweepInstant(city.coordinates[1], targetYear) };
+    })
+    .sort((a, b) => b.sweepLongitude - a.sweepLongitude || a.name.localeCompare(b.name));
 }

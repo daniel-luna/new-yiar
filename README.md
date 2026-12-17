@@ -1,29 +1,29 @@
-# Welcome to your Lovable project
+# Medianoche
 
-This project was built with [Lovable](https://lovable.dev).
+Mapa mundial interactivo para seguir cómo avanza el Año Nuevo, hora local a hora local, por países y ciudades.
 
-## Build with Lovable
+## Desarrollo
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Necesitas Node.js y npm. También puedes usar Bun (`bun install`).
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
 npm run dev
 ```
 
-## Built with
+## Scripts
+
+- `npm run dev` — inicia el servidor de desarrollo.
+- `npm run build` — compila para producción.
+- `npm run preview` — sirve la compilación.
+- `npm test` — ejecuta las pruebas.
+- `npm run lint` — analiza el código.
+- `npm run format` — formatea el código.
+
+## Stack
 
 - TanStack Start
 - TypeScript
 - React
 - Tailwind CSS
+- Leaflet + MapLibre GL
